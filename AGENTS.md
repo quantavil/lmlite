@@ -106,7 +106,7 @@ browser ──► GET /api/models ──► Pages Function ──► KV (one glo
 - The browser never calls AA. It calls `/api/models` (`functions/api/models.ts`), which returns the trimmed payload (the catalogue fields only, unscored models dropped).
 - **Cache in KV, not the Cache API.** The Cache API is per data centre, so every colo could refetch 4 pages and burn the 100/day budget. KV gives one global copy.
 - Stored value: `{ fetchedAt, lastAttempt, indexVersion, models }`.
-- Logic:
+- Logic (stale-while-revalidate + edge cache; the refresh button re-asks this endpoint only, never AA):
   1. Fresh (`fetchedAt` under 6 h): return it.
   2. Stale and `lastAttempt` under 15 min ago: return stale. This stops retry loops after a 429 or an error.
   3. Otherwise write `lastAttempt`, fetch the 4 pages, trim, write KV, return.

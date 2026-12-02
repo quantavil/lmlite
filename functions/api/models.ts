@@ -34,27 +34,48 @@ async function fetchAll(key: string): Promise<Payload> {
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "public, max-age=300", ...extra },
+    headers: { "content-type": "application/json", "cache-control": "public, max-age=60, s-maxage=300", ...extra },
   });
 
-export const onRequestGet = async ({ env }: { env: Env }) => {
-  const stored = (await env.CACHE.get(KEY, "json")) as Payload | null;
-  const now = Date.now();
-  const stale = (p: Payload) => json(p, 200, { "x-lmlite-stale": "1" });
-  const down = () => json({ error: "unavailable" }, 503, { "cache-control": "no-store" });
-
-  if (stored && now - Date.parse(stored.fetchedAt) < TTL) return json(stored);
-
-  // Stale or empty. Record the attempt first so a failure or 429 does not turn into a retry loop.
+// Refresh KV from AA unless one was tried in the last 15 min. Records the attempt first,
+// so a failure or 429 never turns into a retry loop. Returns null when it did not or could not refresh.
+async function refresh(env: Env): Promise<Payload | null> {
   const last = Number(await env.CACHE.get(ATTEMPT, "json")) || 0;
-  if (now - last < RETRY) return stored ? stale(stored) : down();
-  await env.CACHE.put(ATTEMPT, String(now));
-
+  if (Date.now() - last < RETRY) return null;
+  await env.CACHE.put(ATTEMPT, String(Date.now()));
   try {
     const fresh = await fetchAll(env.ARTIFICIAL_ANALYSIS_API_KEY);
     await env.CACHE.put(KEY, JSON.stringify(fresh));
-    return json(fresh);
+    return fresh;
   } catch {
-    return stored ? stale(stored) : down();
+    return null;
   }
+}
+
+export const onRequestGet = async ({ env, request, waitUntil }: { env: Env; request: Request; waitUntil(p: Promise<unknown>): void }) => {
+  // Layer 1: this data centre's edge cache. Most visits stop here and never read KV.
+  // The refresh button sends Cache-Control: max-age=0 / no-cache and skips this layer.
+  const edge = (globalThis as any).caches?.default as Cache | undefined;
+  const bypass = /no-cache|max-age=0/.test(request.headers.get("cache-control") ?? "");
+  if (edge && !bypass) {
+    const hit = await edge.match(request);
+    if (hit) return hit;
+  }
+  const reply = (res: Response) => {
+    if (edge && res.ok) waitUntil(edge.put(request, res.clone()));
+    return res;
+  };
+
+  // Layer 2: the one global copy in KV.
+  const stored = (await env.CACHE.get(KEY, "json")) as Payload | null;
+  if (stored && Date.now() - Date.parse(stored.fetchedAt) < TTL) return reply(json(stored));
+
+  // Stale: answer now with the old copy and refresh in the background, so nobody waits.
+  if (stored) {
+    waitUntil(refresh(env));
+    return reply(json(stored, 200, { "x-lmlite-stale": "1" }));
+  }
+  // Nothing stored yet (first ever visit): the only case that waits for AA.
+  const fresh = await refresh(env);
+  return fresh ? reply(json(fresh)) : json({ error: "unavailable" }, 503, { "cache-control": "no-store" });
 };

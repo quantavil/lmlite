@@ -1,15 +1,20 @@
-import { useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 import type { Payload } from "../../shared/types";
 
 export type State = { status: "loading" } | { status: "error" } | ({ status: "ready" } & Payload);
 
-export function useModels(): State {
+// `refresh` re-asks /api/models (never AA directly) and keeps the table on screen while it runs.
+export function useModels() {
   const [state, setState] = useState<State>({ status: "loading" });
-  useEffect(() => {
-    fetch("/api/models")
+  const [busy, setBusy] = useState(false);
+  const load = useCallback((fresh: boolean) => {
+    setBusy(true);
+    return fetch("/api/models", fresh ? { cache: "no-cache" } : undefined)
       .then((r) => (r.ok ? (r.json() as Promise<Payload>) : Promise.reject(r.status)))
       .then((p) => setState({ status: "ready", ...p }))
-      .catch(() => setState({ status: "error" }));
+      .catch(() => setState((s) => (s.status === "ready" ? s : { status: "error" })))
+      .finally(() => setBusy(false));
   }, []);
-  return state;
+  useEffect(() => { load(false); }, [load]);
+  return { data: state, busy, refresh: () => load(true) };
 }

@@ -10,7 +10,7 @@ import { sortModels, type Dir } from "./table/sort";
 import { Table } from "./table/Table";
 
 export function App() {
-  const data = useModels();
+  const { data, busy, refresh } = useModels();
   const [query, setQuery] = useState("");
   const [creator, setCreator] = useState<string | null>(null);
   const [sort, setSort] = useState<{ key: string; dir: Dir }>({ key: "iq", dir: "desc" });
@@ -59,7 +59,7 @@ export function App() {
             selectedId={selectedId} onSelect={(id) => setSelectedId(id === selectedId ? null : id)} />
         )}
       </main>
-      <Footer updated={data.status === "ready" ? data.fetchedAt.slice(0, 10) : ""} />
+      <Footer updated={data.status === "ready" ? data.fetchedAt.slice(0, 10) : ""} busy={busy} onRefresh={refresh} />
       <p class="sr" role="status">{status}</p>
     </div>
   );
