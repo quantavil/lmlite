@@ -35,7 +35,7 @@ export function Table({ rows, cols, sortKey, dir, onSort, grouped, open, onToggl
   );
 
   const pick = (m: Model, label: string) => (
-    <button type="button" class="name" aria-pressed={m.id === selectedId} onClick={() => onSelect(m.id)}>{label}</button>
+    <button type="button" class="name" aria-pressed={m.id === selectedId} onClick={() => onSelect(m.id)}><span class="t">{label}</span></button>
   );
 
   return (
@@ -64,7 +64,7 @@ export function Table({ rows, cols, sortKey, dir, onSort, grouped, open, onToggl
                 <ModelRow key={f.key} m={top.m} cols={rest} rank={rank}
                   name={
                     <button type="button" class="name" aria-expanded="false" onClick={() => onToggle(f.key)}>
-                      {f.base}<span class="eff">{top.effort}</span><i class="chev" aria-hidden="true" />
+                      <span class="t">{f.base}</span><span class="eff">{top.effort}</span><i class="chev" aria-hidden="true" />
                     </button>
                   } />
               );

@@ -51,7 +51,7 @@ export function GroupHead({ base, creator, color, rank, cols, toggle }:
       <td class="logo"><CreatorLogo name={creator} /></td>
       <td class="model">
         <button type="button" class="name" aria-expanded="true" onClick={toggle}>
-          <i class="stripe" style={{ "--c": color }} />{base}<i class="chev" aria-hidden="true" />
+          <i class="stripe" style={{ "--c": color }} /><span class="t">{base}</span><i class="chev" aria-hidden="true" />
         </button>
       </td>
       {cols.map((c) => <td key={c.key} />)}

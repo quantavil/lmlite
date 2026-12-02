@@ -59,7 +59,10 @@ tbody tr.sel td.model .bar { background: color-mix(in srgb, var(--c) 22%, var(--
   /* the bar becomes an underline, so a long name can never stick out past a coloured fill */
   td.model .bar { top: auto; bottom: 4px; left: 6px; height: 3px; border-radius: 2px; border-right: 0; background: var(--c); }
   tbody tr.sel td.model .bar { background: var(--c); }
-  .name { white-space: normal; line-height: 1.15; padding: 4px 6px 8px; font-size: 13px; }
+  .name { display: flex; align-items: center; line-height: 1.2; padding: 4px 6px 8px; font-size: 12.5px; }
+  .name .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name :is(.eff, .chev, .stripe) { flex: none; }
+  .chev { margin-left: 4px; }
 }
 
 /* families: collapsed rows carry an effort tag + chevron; expanded ones nest their efforts */
