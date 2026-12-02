@@ -17,7 +17,7 @@ A minimal, fast replacement for the Artificial Analysis (AA) website, for person
   `GET /api/v2/language/models/free?page=N` — 200 models per page, 4 pages, **772 models** at last fetch.
   Everything else under `/language/*` (model detail, providers, performance over time, decision index) is Pro/Commercial and returns `403`. Do not call those.
 - **Rate limit: 100 requests per fixed 24 h window**, shared by every key in the scope, and the window starts at the first request. A full refresh costs 4 requests (one per page). Headers: `X-RateLimit-Remaining`, `X-RateLimit-Reset` (unix seconds). `429` carries `Retry-After`.
-  - Budget: the browser must never call AA. Serve all visitors from one cached copy in KV, refreshed at most every 6 h, and keep headroom for manual testing.
+  - Budget: the browser must never call AA. Serve all visitors from one cached copy in KV, refreshed at most every 90 min, and keep headroom for manual testing.
   - Local dev: read `docs/sample-free-all.json` instead of calling the API.
 - Envelope: `{ tier, intelligence_index_version, pagination: {page, page_size, total_pages, has_more}, data: [...] }`. Loop until `has_more` is false.
 - Conventions: `snake_case`; ISO 8601 dates; **`null` means "not measured", never zero**, so render it as `–`, not `0`. Prices are USD per 1M tokens.
@@ -107,13 +107,13 @@ browser ──► GET /api/models ──► Pages Function ──► KV (one glo
 - **Cache in KV, not the Cache API.** The Cache API is per data centre, so every colo could refetch 4 pages and burn the 100/day budget. KV gives one global copy.
 - Stored value: `{ fetchedAt, lastAttempt, indexVersion, models }`.
 - Logic (stale-while-revalidate + edge cache; the refresh button re-asks this endpoint only, never AA):
-  1. Fresh (`fetchedAt` under 6 h): return it.
+  1. Fresh (`fetchedAt` under 90 min): return it.
   2. Stale and `lastAttempt` under 15 min ago: return stale. This stops retry loops after a 429 or an error.
   3. Otherwise write `lastAttempt`, fetch the 4 pages, trim, write KV, return.
   4. Any failure (including 429, which carries `Retry-After`): return the stale copy with header `x-lmlite-stale: 1`. With nothing stored, return 503 and let the UI show its error state.
 - Concurrent cold requests can still race. Writing `lastAttempt` first keeps the worst case to a few extra requests. Do not add locking unless it is seen to matter.
 - The key is the Pages secret `ARTIFICIAL_ANALYSIS_API_KEY`. KV is bound as `CACHE` (namespace `lmlite-cache`). Neither appears in client code, responses, or logs.
-- **No cron, no scheduled job, no local refresh script.** Freshness comes from visitors, bounded by the 6 h TTL (at most about 16 requests/day).
+- **No cron, no scheduled job, no local refresh script.** Freshness comes from visitors, bounded by the 90 min TTL (at most 16 refreshes, 64 requests a day) plus a 2-refresh reserve for the footer button.
 - Local dev reads `docs/sample-free-all.json` through the same trim function. It makes no AA calls and uses no quota.
 - The UI (Preact): sticky header, click-to-sort (nulls last), text filter, creator filter, toggles for the capabilities and cache-hit columns, loading skeleton, error and empty states, `null` as `–`. Footer: attribution link to AA, index version, last-updated time.
 
@@ -207,5 +207,5 @@ The earlier static-bake drafts (`scripts/refresh.mjs`, `public/index.html`, `pub
 
 - Light only for now; add a dark set later?
 - Does Pages' build image support `vp build` with Bun? If not, build outside Pages.
-- KV free-tier limits are fine for this load, but confirm the TTL (6 h) and the 15-minute retry guard.
+- KV free-tier limits are fine for this load, but confirm the TTL (90 min) and the 15-minute retry guard.
 - Later: media model tables; plots in the reserved slot (intelligence against price first).

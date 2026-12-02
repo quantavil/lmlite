@@ -21,8 +21,15 @@ export interface Model {
   healthcare: Num;
 }
 
+// From AA's X-RateLimit-* headers on the last request of a refresh. reset is unix seconds.
+export interface Quota {
+  remaining: number;
+  reset: number;
+}
+
 export interface Payload {
   fetchedAt: string;
   indexVersion: string;
   models: Model[];
+  quota?: Quota;
 }

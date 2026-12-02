@@ -2,6 +2,7 @@ import { useMemo, useState } from "preact/hooks";
 import { CreatorStrip } from "./components/CreatorStrip";
 import { Footer } from "./components/Footer";
 import { Toolbar } from "./components/Toolbar";
+import { refreshesLeft } from "../shared/quota";
 import { useModels } from "./data/use-models";
 import { PlotSlot } from "./plots/PlotSlot";
 import { byKey, columns, type Group } from "./table/columns";
@@ -59,7 +60,7 @@ export function App() {
             selectedId={selectedId} onSelect={(id) => setSelectedId(id === selectedId ? null : id)} />
         )}
       </main>
-      <Footer updated={data.status === "ready" ? data.fetchedAt.slice(0, 10) : ""} busy={busy} onRefresh={refresh} />
+      <Footer updated={data.status === "ready" ? data.fetchedAt.slice(0, 10) : ""} left={data.status === "ready" ? refreshesLeft(data.quota) : null} busy={busy} onRefresh={refresh} />
       <p class="sr" role="status">{status}</p>
     </div>
   );
