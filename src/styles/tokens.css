@@ -1,0 +1,14 @@
+:root {
+  color-scheme: light;
+  --paper: #f4efe3;
+  --row: #fbf8ef;
+  --ink: #111111;
+  --line: color-mix(in srgb, #111111 18%, #f4efe3);
+  --accent: #ff4d2e;   /* sorted underline + focus only */
+  --select: #ffe14d;   /* selected row only */
+  --hover: #fff1a8;
+  --nil: #6b6656;      /* "–" not measured, 4.5:1 on paper */
+  --top: 64px;
+  --sans: "Bricolage Grotesque", system-ui, sans-serif;
+  --mono: "DM Mono", ui-monospace, monospace;
+}
