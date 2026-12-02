@@ -60,7 +60,7 @@ export function App() {
             selectedId={selectedId} onSelect={(id) => setSelectedId(id === selectedId ? null : id)} />
         )}
       </main>
-      <Footer updated={data.status === "ready" ? data.fetchedAt.slice(0, 10) : ""} left={data.status === "ready" ? refreshesLeft(data.quota) : null} busy={busy} onRefresh={refresh} />
+      <Footer updated={data.status === "ready" ? data.fetchedAt.slice(0, 10) : ""} left={data.status === "ready" ? refreshesLeft(data.quota) : null} busy={busy} onRefresh={async () => setStatus((await refresh()) ? "Data refreshed" : "Already up to date")} />
       <p class="sr" role="status">{status}</p>
     </div>
   );

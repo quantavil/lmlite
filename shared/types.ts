@@ -5,7 +5,7 @@ export interface Model {
   name: string;
   creator: string;
   color: string;
-  released: string;
+  released: string | null;
   iq: number; // always present: unscored models are dropped
   priceIn: Num;
   priceOut: Num;

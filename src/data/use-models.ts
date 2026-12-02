@@ -7,13 +7,19 @@ export type State = { status: "loading" } | { status: "error" } | ({ status: "re
 export function useModels() {
   const [state, setState] = useState<State>({ status: "loading" });
   const [busy, setBusy] = useState(false);
-  const load = useCallback((manual: boolean) => {
+  const load = useCallback(async (manual: boolean) => {
     setBusy(true);
-    return fetch("/api/models", manual ? { method: "POST" } : undefined)
-      .then((r) => (r.ok ? (r.json() as Promise<Payload>) : Promise.reject(r.status)))
-      .then((p) => setState({ status: "ready", ...p }))
-      .catch(() => setState((s) => (s.status === "ready" ? s : { status: "error" })))
-      .finally(() => setBusy(false));
+    try {
+      const r = await fetch("/api/models", manual ? { method: "POST" } : undefined);
+      if (!r.ok) throw r.status;
+      setState({ status: "ready", ...((await r.json()) as Payload) });
+      return r.headers.get("x-lmlite-refreshed") === "1"; // did the server actually fetch from AA
+    } catch {
+      setState((s) => (s.status === "ready" ? s : { status: "error" }));
+      return false;
+    } finally {
+      setBusy(false);
+    }
   }, []);
   useEffect(() => { load(false); }, [load]);
   return { data: state, busy, refresh: () => load(true) };

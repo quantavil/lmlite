@@ -104,14 +104,15 @@ browser ──► GET /api/models ──► Pages Function ──► KV (one glo
 ```
 
 - The browser never calls AA. It calls `/api/models` (`functions/api/models.ts`), which returns the trimmed payload (the catalogue fields only, unscored models dropped).
-- **Cache in KV, not the Cache API.** The Cache API is per data centre, so every colo could refetch 4 pages and burn the 100/day budget. KV gives one global copy.
-- Stored value: `{ fetchedAt, lastAttempt, indexVersion, models }`.
-- Logic (stale-while-revalidate + edge cache; the refresh button re-asks this endpoint only, never AA):
-  1. Fresh (`fetchedAt` under 90 min): return it.
-  2. Stale and `lastAttempt` under 15 min ago: return stale. This stops retry loops after a 429 or an error.
-  3. Otherwise write `lastAttempt`, fetch the 4 pages, trim, write KV, return.
-  4. Any failure (including 429, which carries `Retry-After`): return the stale copy with header `x-lmlite-stale: 1`. With nothing stored, return 503 and let the UI show its error state.
-- Concurrent cold requests can still race. Writing `lastAttempt` first keeps the worst case to a few extra requests. Do not add locking unless it is seen to matter.
+- **KV is the one global copy; the edge Cache API (5 min, one canonical key) sits in front of it** so most visits never read KV. KV keys: `models` = `{ fetchedAt, indexVersion, models, quota }`, `attempt` = time of the last try.
+- `quota` comes from AA's `X-RateLimit-Remaining` and `-Reset` headers. `shared/quota.ts` turns it into "refreshes left" (4 requests each; a passed reset means a full 100). The footer shows that count.
+- `GET`:
+  1. Under 90 min old: return it.
+  2. Older: return it anyway and refresh behind it (`waitUntil`), so nobody waits. Only the very first visit ever waits for AA.
+  3. Auto refresh needs at least 3 refreshes left (reserve of 2 for the button) and 15 min since the last attempt.
+- `POST` (the footer button): same-origin only, a real AA refresh, 5 min cooldown, refuses below 2 refreshes left. The response header `x-lmlite-refreshed` says whether AA was called.
+- A refresh never overwrites good data with an empty or truncated result. A failure keeps the old copy but records the quota the failed attempt spent. The attempt time is written before fetching, so a failure or 429 cannot loop.
+- Known limit: KV is eventually consistent, so the attempt gap is best effort across data centres, and a script can still POST once per cooldown (same-origin is not auth). Add a Cloudflare rate-limit rule if abused.
 - The key is the Pages secret `ARTIFICIAL_ANALYSIS_API_KEY`. KV is bound as `CACHE` (namespace `lmlite-cache`). Neither appears in client code, responses, or logs.
 - **No cron, no scheduled job, no local refresh script.** Freshness comes from visitors, bounded by the 90 min TTL (at most 16 refreshes, 64 requests a day) plus a 2-refresh reserve for the footer button.
 - Local dev reads `docs/sample-free-all.json` through the same trim function. It makes no AA calls and uses no quota.
@@ -133,7 +134,7 @@ browser ──► GET /api/models ──► Pages Function ──► KV (one glo
 - Banned: eyebrow labels, hero-metric tiles, gradient text, same-size icon cards, emoji as icons, sparkline filler.
 - Mock directions A, B, C, D (Tower) and F (Frontier) were rejected or not chosen.
 
-## Code structure (scaffolded 2026-12-02; the Function is not built)
+## Code structure (the Function is built)
 
 Rule: data and logic are plain functions that do not know about Preact; components only compose them. A new column, creator or plot is one new entry, not an edit across files.
 
@@ -169,7 +170,7 @@ scripts/fetch-logos.mjs   one-off logo fetch
 
 ## Repo layout
 
-Top-level files (the Function and `wrangler.toml` are not built yet):
+Top-level files:
 
 ```
 .env                 local secret, gitignored, mode 600 (ARTIFICIAL_ANALYSIS_API_KEY)
@@ -181,7 +182,7 @@ functions/api/models.ts     Pages Function: KV cache + AA fetch + trim
 scripts/fetch-logos.mjs     creator logos from AA -> src/assets/logos (61 logos with the hand-added three)
 src/assets/logos/           logos + index.json
 src/                 Preact app (runs with `bun run dev`; /api/models is served from the sample by vite.config.ts)
-wrangler.toml        KV binding MODELS
+wrangler.toml        KV binding CACHE
 AGENTS.md            this file
 ```
 

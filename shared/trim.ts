@@ -14,7 +14,7 @@ export function trimRow(r: any): Model | null {
     name: String(r.name).replace(/, Default Fallback/, ""),
     creator: r.model_creator?.name ?? "Unknown",
     color: r.model_creator?.color ?? "#111111",
-    released: r.release_date,
+    released: r.release_date ?? null,
     iq,
     priceIn: n(pr.price_1m_input_tokens),
     priceOut: n(pr.price_1m_output_tokens),

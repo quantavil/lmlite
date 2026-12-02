@@ -19,7 +19,7 @@ export function CreatorStrip({ creators, value, onChange }: Props) {
     <div class="creators" role="group" aria-label="Creator">
       <button type="button" class="pill" aria-pressed={value === null} onClick={() => onChange(null)}>All</button>
       <button type="button" class="arrow prev" aria-label="Scroll creators left" onClick={() => nudge(-1)} />
-      <div class="rail" ref={rail}>
+      <div class="rail" ref={rail} onScroll={hide}>
         {creators.map((c) => {
           const url = logoUrl(c);
           return (

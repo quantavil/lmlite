@@ -8,12 +8,11 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 export function sortModels(models: Model[], key: string, dir: Dir): Model[] {
   const col = byKey(key);
   const f = dir === "asc" ? 1 : -1;
-  const vals = new Map(models.map((m) => [m.id, col.get(m)]));
   return [...models].sort((a, b) => {
-    const x = vals.get(a.id)!, y = vals.get(b.id)!;
-    if (x === null && y === null) return 0;
-    if (x === null) return 1;
-    if (y === null) return -1;
+    const x = col.get(a), y = col.get(b);
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;
+    if (y == null) return -1;
     return f * (col.type === "number" ? (x as number) - (y as number) : collator.compare(String(x), String(y)));
   });
 }
