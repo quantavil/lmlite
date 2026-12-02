@@ -112,7 +112,7 @@ browser ──► GET /api/models ──► Pages Function ──► KV (one glo
   3. Otherwise write `lastAttempt`, fetch the 4 pages, trim, write KV, return.
   4. Any failure (including 429, which carries `Retry-After`): return the stale copy with header `x-lmlite-stale: 1`. With nothing stored, return 503 and let the UI show its error state.
 - Concurrent cold requests can still race. Writing `lastAttempt` first keeps the worst case to a few extra requests. Do not add locking unless it is seen to matter.
-- The key is the Pages secret `ARTIFICIAL_ANALYSIS_API_KEY`. KV is bound as `MODELS`. Neither appears in client code, responses, or logs.
+- The key is the Pages secret `ARTIFICIAL_ANALYSIS_API_KEY`. KV is bound as `CACHE` (namespace `lmlite-cache`). Neither appears in client code, responses, or logs.
 - **No cron, no scheduled job, no local refresh script.** Freshness comes from visitors, bounded by the 6 h TTL (at most about 16 requests/day).
 - Local dev reads `docs/sample-free-all.json` through the same trim function. It makes no AA calls and uses no quota.
 - The UI (Preact): sticky header, click-to-sort (nulls last), text filter, creator filter, toggles for the capabilities and cache-hit columns, loading skeleton, error and empty states, `null` as `–`. Footer: attribution link to AA, index version, last-updated time.
