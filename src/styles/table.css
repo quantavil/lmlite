@@ -48,12 +48,18 @@ tbody tr.sel td.model .bar { background: color-mix(in srgb, var(--c) 22%, var(--
   .scroll:not([data-extra]) { overflow-x: visible; }
   .scroll:not([data-extra]) table { min-inline-size: 0; }
   .scroll:not([data-extra]) :is(th, td):is(:nth-child(1), :nth-child(4), :nth-child(6), :nth-child(7), :nth-child(9), :nth-child(10)) { display: none; }
+  thead th { height: 34px; font-size: 12px; }
+  tbody td { height: 44px; font-size: 12px; border-block-width: 2px; }
   td.model { min-width: 0; }
-  td.big { font-size: 20px; }
-  th, td { padding: 0 6px; }
-  tbody td:first-child { padding-left: 8px; }
-  .name { white-space: normal; line-height: 1.2; padding: 9px 12px; font-size: 15px; }
-  td.model .bar { top: 5px; bottom: 5px; }
+  td.big { font-size: 16px; }
+  th, td { padding: 0 5px; }
+  tbody td:first-child { padding-left: 6px; width: 36px; }
+  td.logo { width: 36px; padding: 0 2px; }
+  .logo-img { width: 24px; height: 24px; border-radius: 6px; }
+  /* the bar becomes an underline, so a long name can never stick out past a coloured fill */
+  td.model .bar { top: auto; bottom: 4px; left: 6px; height: 3px; border-radius: 2px; border-right: 0; background: var(--c); }
+  tbody tr.sel td.model .bar { background: var(--c); }
+  .name { white-space: normal; line-height: 1.15; padding: 4px 6px 8px; font-size: 13px; }
 }
 
 /* families: collapsed rows carry an effort tag + chevron; expanded ones nest their efforts */
@@ -68,4 +74,4 @@ tr.nested { --row: #efe9d8; }
 tr.nested td { height: 52px; }
 tr.nested td.model .bar { left: 28px; }
 tr.nested .name { padding-left: 46px; font-weight: 500; }
-@media (max-width: 700px) { tr.nested td.model .bar { left: 8px; } tr.nested .name { padding-left: 16px; } .eff { margin-left: 6px; } }
+@media (max-width: 700px) { tr.ghead td, tr.nested td { height: 40px; } tr.nested td.model .bar { left: 14px; } tr.nested .name { padding-left: 14px; } .eff { margin-left: 6px; padding: 1px 6px; font-size: 11px; } }
