@@ -31,19 +31,20 @@ A minimal, fast replacement for the Artificial Analysis (AA) website, for person
 
 **Decided 2026-12-02.** Counts are non-null values among the 161 *scored* models (those with an intelligence index), which is the set the table shows. Only these fields go into the `/api/models` payload; everything else is stripped by the Function.
 
-### Always-visible columns (9)
+### Always-visible columns (10)
 
 | # | Column | API field | Null among scored | Notes |
 |---|---|---|---|---|
 | 1 | Creator | `model_creator.name` (+ `.color` for the bar) | 0% | Shown as the AA logo (`src/assets/logos`), text name when no logo |
 | 2 | Model | `name` | 0% | |
-| 3 | Released | `release_date` | 0% | ISO date |
-| 4 | Intelligence | `evaluations.artificial_analysis_intelligence_index` | 0% | Default sort, descending |
-| 5 | Input $/1M | `pricing.price_1m_input_tokens` | 9% | |
-| 6 | Output $/1M | `pricing.price_1m_output_tokens` | 9% | |
+| 3 | Intelligence | `evaluations.artificial_analysis_intelligence_index` | 0% | Default sort, descending |
+| 4 | Input $/1M | `pricing.price_1m_input_tokens` | 9% | |
+| 5 | Output $/1M | `pricing.price_1m_output_tokens` | 9% | |
+| 6 | Cache $/1M | `pricing.price_1m_cache_hit_tokens` | 11% | |
 | 7 | Cost / task | `artificial_analysis_intelligence_index_cost.cost_per_task.total_cost` | 10% | Real cost of using the model (reasoning models burn tokens) |
 | 8 | Tokens/sec | `performance_v3.mean_output_tokens_per_second` | 9% | |
 | 9 | TTFT (s) | `performance_v3.mean_time_to_first_token_seconds` | 9% | |
+| 10 | Released | `release_date` | 0% | ISO date (last column) |
 
 ### Optional column groups (hidden by default, toggled in the UI)
 
@@ -55,7 +56,6 @@ A minimal, fast replacement for the Artificial Analysis (AA) website, for person
 | Capabilities | `evaluations.artificial_analysis_engineering_index` | 0% |
 | Capabilities | `evaluations.artificial_analysis_economics_index` | 0% |
 | Capabilities | `evaluations.artificial_analysis_healthcare_and_medical_index` | **27%** (expect `–`) |
-| Cache | `pricing.price_1m_cache_hit_tokens` | 11% |
 
 ### Hidden row key
 
@@ -116,7 +116,7 @@ browser ──► GET /api/models ──► Pages Function ──► KV (one glo
 - The key is the Pages secret `ARTIFICIAL_ANALYSIS_API_KEY`. KV is bound as `CACHE` (namespace `lmlite-cache`). Neither appears in client code, responses, or logs.
 - **No cron, no scheduled job, no local refresh script.** Freshness comes from visitors, bounded by the 90 min TTL (at most 16 refreshes, 64 requests a day) plus a 2-refresh reserve for the footer button.
 - Local dev reads `docs/sample-free-all.json` through the same trim function. It makes no AA calls and uses no quota.
-- The UI (Preact): sticky header, click-to-sort (nulls last), text filter, creator filter, toggles for the capabilities and cache-hit columns, loading skeleton, error and empty states, `null` as `–`. Footer: attribution link to AA, index version, last-updated time.
+- The UI (Preact): sticky header, click-to-sort (nulls last), text filter, creator filter, toggle for capabilities columns, full table with horizontal scroll on mobile, loading skeleton, error and empty states, `null` as `–`. Footer: attribution link to AA, index version, last-updated time.
 
 ## Design philosophy (decided 2026-12-02)
 
@@ -127,7 +127,7 @@ browser ──► GET /api/models ──► Pages Function ──► KV (one glo
 - **Creator logos** come from AA (see `scripts/fetch-logos.mjs`), shown in their own column with the creator name in `alt` and `title`, and as a horizontally scrolling logo strip under the top bar (hover or focus shows the name; click filters by creator). A creator with no logo shows its name as text. `index.json` maps creator name to file. Logos AA lacks (Databricks, OpenChat, Snowflake) were added by hand from thesvg.org; the fetch script keeps hand-added entries.
 - **Look:** a website, not a sheet. Sticky top bar (wordmark, search, toggles), creator strip, then rows as rounded cards with a gap between them. Search focus is one 4px orange ring (border plus shadow), never a border and an outline together.
 - **Grouping by reasoning effort (on by default, `Group by model` pill).** The API has no effort field, so `src/table/group.ts` reads it from the name's trailing parenthetical (Max, Xhigh, High, Medium, Low, Minimal, Reasoning, Non-reasoning). Other parentheticals, such as `(0902)`, stay standalone. Families group by creator plus base name. A collapsed family shows its best variant's numbers with an effort tag and a chevron; expanded, a title row is followed by one nested row per effort. Families order by their best variant under the active sort, and efforts sort the same way inside. Each toggle is a `<button aria-expanded>`.
-- **Future plots (not built).** A `<section id="plots" hidden>` sits above the table, full width, zero height until a plot is registered, so the table never moves. Plots read the same filtered rows and the selected row. Nothing renders there today.
+- **Plots & Compare (mode-switched & lazy-loaded):** Top-bar view switch (`Table` | `Charts` | `Compare N/5`, synced to `#charts` / `#compare` hash) keeps the Table clean on initial load while lazily loading `PlotSlot` (`FrontierPlot`: Value Frontier, Speed vs Intel, Latency vs Speed, Creator Landscape) and `CompareSection` (default 2 models, up to 5 max, with SVG radar profile, normalized metric matrix, and takeaways).
 - Semantics: the table is a real `<table>` with `<caption>`, `<th scope="col">`, sortable headers as `<button type="button">` inside the `<th>`, `aria-sort` on the sorted `<th>` only, a single `role="status"` live region announcing sorts, and the scroll wrapper is `role="region"` with `tabindex="0"`. Sort in place by moving existing rows, never by re-rendering the body. Sort icon is decorative (`aria-hidden`, `currentColor`, CSS mask).
 - Theme: `color-scheme` on `:root` and all colours as tokens, so a dark set can be added with `light-dark()`. Light only for now.
 - Motion conveys state only, 150 to 250 ms, and respects `prefers-reduced-motion`. Skeletons, not spinners. Every state exists: hover, focus-visible, selected, loading, error, empty, stale data, and `–`.
@@ -157,15 +157,20 @@ src/
     CreatorStrip.tsx      scrolling logo rail, creator filter
     Toolbar.tsx  Footer.tsx
   plots/
-    registry.ts           export const plots: Plot[] = []   // add one entry per future plot
-    PlotSlot.tsx          renders nothing while the registry is empty
+    registry.ts           plot registry (FrontierPlot registered)
+    PlotSlot.tsx          collapsible charts section above the table
+    FrontierPlot.tsx      interactive SVG scatter/frontier & creator landscape views
+    stats.ts              pure Pareto frontier, scaling, and insight helpers
+  compare/
+    compare.ts            pure compare selection, normalization, radar, and verdict helpers
+    CompareSection.tsx    dedicated compare section (2 default, 5 max)
   assets/logos/           from scripts/fetch-logos.mjs, plus index.json
-  styles/                 tokens.css, base.css, table.css
+  styles/                 tokens.css, base.css, table.css, plots.css, compare.css
 scripts/fetch-logos.mjs   one-off logo fetch
 ```
 
 - State is one signal-style store in `app.tsx` (query, creator, sort key and direction, selected id, visible column groups). No router, no state library.
-- Columns drive the header, the cells, the sort and the toggles, so the "optional groups" (Capabilities, Cache) are just columns with `group` set.
+- Columns drive the header, the cells, the sort and the toggles, so the optional Capabilities group is just columns with `group` set.
 - Dependencies stay `preact` and `vite-plus`.
 
 ## Repo layout
@@ -203,6 +208,8 @@ The earlier static-bake drafts (`scripts/refresh.mjs`, `public/index.html`, `pub
 - 2026-12-02: Design is Operate mode through the impeccable skill. **Direction E (Bars) chosen**, with a clean, no-filler interface, creator logos from AA (text fallback), and a reserved plot slot for later.
 - 2026-12-02: Logos: the API has none, so `scripts/fetch-logos.mjs` reads AA's leaderboard page once and downloads them. Approved by the user. 58 of 61 creators found; the 3 missing (Databricks, OpenChat, Snowflake) have no scored models.
 - 2026-12-02: Superseded drafts and old mocks deleted. Effort grouping added (default on). Missing logos found on the web are stored as SVG in `src/assets/logos`.
+- 2026-12-02: `Cache $/1M` moved into always-visible columns (no separate toggle); `Released` moved to last column; mobile shows all columns via horizontal scroll; creator strip tooltip positioned above icons (with edge clamping) so touch fingers do not cover it.
+- 2026-12-02: Added interactive SVG Charts suite (`FrontierPlot`: Value Frontier, Speed vs Intel, Latency vs Speed, Creator Landscape) and dedicated Compare section (default 2, up to 5 max, with radar profile, metric matrix, and takeaways). Organized into a top-bar mode switch (`Table` | `Charts` | `Compare`) with lazy-loaded views so initial table bundle stays compact.
 
 ## Open questions
 

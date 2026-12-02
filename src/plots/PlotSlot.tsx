@@ -1,14 +1,30 @@
-import type { Model } from "../../shared/types";
-import { plots } from "./registry";
+import { plots, type PlotProps } from "./registry";
+import "../styles/plots.css";
 
-// Sits above the table. Renders nothing until a plot is registered, so the table never moves.
-export function PlotSlot({ models, selectedId }: { models: Model[]; selectedId: string | null }) {
-  if (!plots.length) return null;
+// Dedicated Charts view. Renders nothing when no plots are registered or no models match.
+export function PlotSlot({
+  models,
+  selectedId,
+  onSelect,
+  compareIds,
+  onToggleCompare,
+}: PlotProps) {
+  if (!plots.length || !models.length) return null;
+
   return (
-    <section aria-label="Plots" class="plots">
-      {plots.map((p) => (
-        <p.component key={p.id} models={models} selectedId={selectedId} />
-      ))}
+    <section aria-label="Charts" class="plots">
+      <div class="plots-body">
+        {plots.map((p) => (
+          <p.component
+            key={p.id}
+            models={models}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            compareIds={compareIds}
+            onToggleCompare={onToggleCompare}
+          />
+        ))}
+      </div>
     </section>
   );
 }

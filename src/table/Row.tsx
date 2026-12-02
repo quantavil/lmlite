@@ -6,7 +6,7 @@ import { NIL } from "./format";
 
 const SCALE = 70; // bar length = iq / SCALE
 
-export function Cells({ m, cols }: { m: Model; cols: Column[] }) {
+function Cells({ m, cols }: { m: Model; cols: Column[] }) {
   return (
     <>
       {cols.map((c) => {
@@ -29,12 +29,13 @@ interface RowProps {
 
 export function ModelRow({ m, cols, rank, selected, nested, name }: RowProps) {
   const cls = `${selected ? "sel" : ""}${nested ? " nested" : ""}`;
+  const barPct = Math.min(100, Math.max(0, (m.iq / SCALE) * 100));
   return (
     <tr class={cls || undefined}>
       <td class="r mono">{rank}</td>
       <td class="logo">{nested ? null : <CreatorLogo name={m.creator} />}</td>
       <td class="model">
-        <span class="bar" style={{ width: `${(m.iq / SCALE) * 100}%`, "--c": m.color }} />
+        <span class="bar" style={{ width: `${barPct}%`, "--c": m.color }} />
         {name}
       </td>
       <Cells m={m} cols={cols} />

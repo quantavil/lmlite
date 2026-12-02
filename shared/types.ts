@@ -1,4 +1,4 @@
-export type Num = number | null;
+type Num = number | null;
 
 export interface Model {
   id: string;

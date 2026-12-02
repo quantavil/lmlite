@@ -3,7 +3,7 @@ import type { Model, Payload } from "./types";
 // AA row -> Model. Only catalogue fields survive. `null` stays null (not measured).
 const n = (v: unknown) => (typeof v === "number" ? v : null);
 
-export function trimRow(r: any): Model | null {
+function trimRow(r: any): Model | null {
   const iq = n(r.evaluations?.artificial_analysis_intelligence_index);
   if (iq === null) return null;
   const ev = r.evaluations ?? {};

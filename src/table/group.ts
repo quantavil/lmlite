@@ -9,7 +9,7 @@ export function splitName(name: string): { base: string; effort: string | null }
   return m && EFFORT.test(m[2].trim()) ? { base: m[1], effort: m[2].trim() } : { base: name, effort: null };
 }
 
-export interface Member { m: Model; effort: string | null }
+interface Member { m: Model; effort: string | null }
 export interface Family { key: string; base: string; members: Member[] }
 
 // `sorted` is already in display order, so first appearance puts a family where its best

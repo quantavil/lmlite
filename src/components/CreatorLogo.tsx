@@ -12,7 +12,7 @@ export const logoUrl = (name: string): string | undefined => (logos[name] ? urls
 export function CreatorLogo({ name }: { name: string }) {
   const url = logoUrl(name);
   return url ? (
-    <img class="logo-img" src={url} alt={name} width="32" height="32" loading="lazy" />
+    <img class="logo-img" src={url} alt={name} title={name} width="32" height="32" loading="lazy" />
   ) : (
     <span class="logo-text">{name}</span>
   );

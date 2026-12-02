@@ -1,0 +1,538 @@
+.plots {
+  background: var(--row);
+}
+
+.plots-bar {
+  border-bottom: 1px solid var(--line);
+}
+.plots[data-open="false"] .plots-bar {
+  border-bottom: 0;
+}
+
+.plots-toggle {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .plots-toggle:hover {
+    background: var(--hover);
+  }
+}
+.plots-toggle:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.plots-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.plots-meta {
+  font-size: 12px;
+  color: var(--nil);
+}
+.plots-chev {
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.plots-toggle[aria-expanded="true"] .plots-chev {
+  transform: rotate(180deg);
+}
+
+.plot-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.plot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px 6px;
+}
+
+.plot-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.plot-tab {
+  height: 32px;
+  padding: 0 13px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.plot-tab[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--select);
+}
+@media (hover: hover) {
+  .plot-tab[aria-selected="false"]:hover {
+    background: var(--hover);
+  }
+}
+
+.plot-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.plot-ctrl {
+  height: 30px;
+  padding: 0 11px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.plot-ctrl[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--select);
+}
+@media (hover: hover) {
+  .plot-ctrl[aria-pressed="false"]:hover {
+    background: var(--hover);
+  }
+}
+
+.plot-insights {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 4px 14px 6px;
+}
+
+.plot-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.plot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 12px;
+  cursor: pointer;
+}
+.plot-chip[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--select);
+}
+@media (hover: hover) {
+  .plot-chip[aria-pressed="false"]:hover {
+    border-color: var(--ink);
+    background: var(--hover);
+  }
+}
+.chip-k {
+  font-weight: 700;
+  color: var(--nil);
+}
+.plot-chip[aria-pressed="true"] .chip-k {
+  color: var(--ink);
+}
+.chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.chip-v {
+  font-weight: 600;
+}
+
+.plot-note {
+  font-size: 11.5px;
+  color: var(--nil);
+}
+
+.plot-canvas {
+  width: 100%;
+  padding: 2px 10px 0;
+  overflow: hidden;
+}
+
+.plot-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.plot-zone rect {
+  fill: color-mix(in srgb, var(--ink) 4%, transparent);
+  stroke: color-mix(in srgb, var(--ink) 16%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.plot-zone-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--nil);
+  letter-spacing: 0.04em;
+}
+
+.plot-grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.plot-grid .plot-divider {
+  stroke: color-mix(in srgb, var(--ink) 38%, transparent);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+}
+.plot-ref {
+  stroke: color-mix(in srgb, var(--ink) 28%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.plot-axes line {
+  stroke: color-mix(in srgb, var(--ink) 45%, transparent);
+  stroke-width: 1.5;
+}
+.plot-tick {
+  font-size: 11px;
+  fill: var(--ink);
+}
+.plot-ax-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--nil);
+  letter-spacing: 0.05em;
+}
+
+.plot-frontier {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.plot-pt {
+  cursor: pointer;
+  outline: none;
+}
+.dot-base {
+  stroke: var(--row);
+  stroke-width: 1.5;
+  fill-opacity: 0.88;
+}
+.dot-frontier {
+  stroke: var(--ink);
+  stroke-width: 2;
+  fill-opacity: 0.96;
+}
+.ring-select {
+  fill: var(--select);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ring-compare {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  stroke-dasharray: 3 2;
+}
+.ring-active {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.plot-pt:focus-visible .ring-active {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.plot-pt:focus-visible circle.dot-base,
+.plot-pt:focus-visible circle.dot-frontier {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.plot-tip rect {
+  fill: var(--ink);
+}
+.tip-name {
+  fill: var(--paper);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.tip-val {
+  fill: var(--select);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.cr-band {
+  fill: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.cr-name {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.cr-track {
+  stroke-width: 6;
+  stroke-opacity: 0.3;
+  stroke-linecap: round;
+}
+.cr-stat {
+  font-size: 11px;
+  fill: var(--nil);
+}
+
+/* Pinned Inspector */
+.plot-inspector {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 54px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 60%, var(--row));
+}
+
+.insp-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.insp-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.insp-logo .logo-img {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
+.insp-logo .logo-text {
+  font-size: 8px;
+  max-width: 28px;
+}
+
+.insp-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.insp-name {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.insp-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--nil);
+}
+.insp-badge {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--select);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.insp-metrics {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.insp-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.insp-metrics dt {
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--nil);
+}
+.insp-metrics dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.insp-metrics dd.nil {
+  color: var(--nil);
+}
+
+.insp-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.plot-act {
+  height: 30px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.plot-act[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--select);
+}
+@media (hover: hover) {
+  .plot-act[aria-pressed="false"]:hover {
+    background: var(--hover);
+  }
+}
+.plot-dismiss {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .plot-dismiss:hover {
+    border-color: var(--ink);
+    background: var(--hover);
+  }
+}
+
+.insp-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--nil);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plot-tab,
+  .plot-ctrl,
+  .plot-chip,
+  .plot-act,
+  .plots-toggle {
+    transition: background-color 150ms, border-color 150ms;
+  }
+}
+
+@media (max-width: 640px) {
+  .plot-head {
+    padding: 8px 10px 4px;
+    gap: 6px;
+  }
+  .plot-tabs {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .plot-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .plot-tab {
+    flex: none;
+    height: 30px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+  .plot-ctrl {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+  .plot-insights {
+    padding: 4px 10px;
+    gap: 4px;
+  }
+  .plot-chips {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .plot-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .plot-chip {
+    flex: none;
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+  .plot-canvas {
+    padding: 2px 4px 0;
+  }
+  .plot-inspector {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .insp-who {
+    flex: 1 0 100%;
+  }
+  .insp-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 6px;
+  }
+  .insp-actions {
+    margin-left: 0;
+  }
+}
