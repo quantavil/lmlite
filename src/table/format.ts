@@ -13,3 +13,15 @@ export const price = (v: number | null) =>
 export const text = (v: string | null) => v ?? NIL;
 const dateFmt = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 export const date = (v: string | null) => (v ? dateFmt.format(new Date(`${v}T00:00:00Z`)) : NIL);
+const refreshedFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export const dateTime = (v: string | null) => {
+  if (!v) return NIL;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? NIL : refreshedFmt.format(d);
+};

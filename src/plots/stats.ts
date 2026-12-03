@@ -20,6 +20,18 @@ export interface AxisScale {
   map: (v: number) => number;
 }
 
+export type DomainKey = "iq" | "engineering" | "finance" | "strategy" | "legal" | "economics" | "healthcare";
+
+export const DOMAIN_COLS: { key: DomainKey; label: string; short: string }[] = [
+  { key: "iq", label: "Intelligence", short: "IQ" },
+  { key: "engineering", label: "Engineering", short: "Eng" },
+  { key: "finance", label: "Finance", short: "Fin" },
+  { key: "strategy", label: "Strategy", short: "Strat" },
+  { key: "legal", label: "Legal", short: "Legal" },
+  { key: "economics", label: "Economics", short: "Econ" },
+  { key: "healthcare", label: "Healthcare", short: "Health" },
+];
+
 export interface Insights {
   topIq: Model | null;
   bestValue: Model | null;
@@ -27,9 +39,10 @@ export interface Insights {
   fastestSmart: Model | null;
   peakSpeed: Model | null;
   speedKnee: Model | null;
-  snappiest: Model | null;
-  smartestFastTtft: Model | null;
-  latencyKnee: Model | null;
+  fastestResponse500: Model | null;
+  smartestFastResponse: Model | null;
+  responseKnee: Model | null;
+  latestSota: Model | null;
 }
 
 export interface CreatorStat {
@@ -52,6 +65,70 @@ export interface CreatorInsights {
 
 const isNum = (v: number | null | undefined): v is number =>
   typeof v === "number" && Number.isFinite(v);
+
+export function responseTime(m: Model, tokens: number): number | null {
+  if (!isNum(m.ttft) || !isNum(m.tps) || m.tps <= 0 || m.ttft < 0) return null;
+  return m.ttft + tokens / m.tps;
+}
+
+export function releaseTimestamp(m: Model): number | null {
+  if (!m.released) return null;
+  const ts = Date.parse(`${m.released}T00:00:00Z`);
+  return Number.isFinite(ts) ? ts : null;
+}
+
+export function computeSotaTimeline(models: Model[]): PlotPoint[] {
+  const pts: PlotPoint[] = [];
+  for (const m of models) {
+    const x = releaseTimestamp(m);
+    if (x !== null) pts.push({ m, x, y: m.iq });
+  }
+  pts.sort((a, b) => a.x - b.x || b.y - a.y);
+  const sota: PlotPoint[] = [];
+  let bestY = -Infinity;
+  for (const p of pts) {
+    if (p.y >= bestY) {
+      sota.push(p);
+      bestY = p.y;
+    }
+  }
+  return sota;
+}
+
+export function computeDomainMatrix(models: Model[], sortBy: DomainKey, limit: number) {
+  const sorted = [...models].sort((a, b) => {
+    const av = a[sortBy];
+    const bv = b[sortBy];
+    if (av === null && bv === null) return b.iq - a.iq;
+    if (av === null) return 1;
+    if (bv === null) return -1;
+    if (bv !== av) return bv - av;
+    return b.iq - a.iq;
+  });
+
+  const bestByDomain = {} as Record<DomainKey, Model | null>;
+  const maxByDomain = {} as Record<DomainKey, number>;
+  for (const col of DOMAIN_COLS) {
+    let best: Model | null = null;
+    let bestVal = -Infinity;
+    for (const m of models) {
+      const v = m[col.key];
+      if (isNum(v) && v > bestVal) {
+        bestVal = v;
+        best = m;
+      }
+    }
+    bestByDomain[col.key] = best;
+    maxByDomain[col.key] = Number.isFinite(bestVal) ? bestVal : 100;
+  }
+
+  return {
+    rows: sorted.slice(0, limit),
+    total: sorted.length,
+    bestByDomain,
+    maxByDomain,
+  };
+}
 
 export function median(values: number[]): number | null {
   if (!values.length) return null;
@@ -313,9 +390,10 @@ export function computeInsights(models: Model[]): Insights {
       fastestSmart: null,
       peakSpeed: null,
       speedKnee: null,
-      snappiest: null,
-      smartestFastTtft: null,
-      latencyKnee: null,
+      fastestResponse500: null,
+      smartestFastResponse: null,
+      responseKnee: null,
+      latestSota: null,
     };
   }
 
@@ -323,14 +401,14 @@ export function computeInsights(models: Model[]): Insights {
   let bestValue: Model | null = null;
   let bestValueRatio = -Infinity;
   let peakSpeed: Model | null = null;
-  let snappiest: Model | null = null;
+  let fastestResponse500: Model | null = null;
 
   const iqList = models.map((m) => m.iq);
   const medIq = median(iqList) ?? 0;
   const smartThreshold = models.some((m) => m.iq >= 45) ? 45 : medIq;
 
   let fastestSmart: Model | null = null;
-  let smartestFastTtft: Model | null = null;
+  let smartestFastResponse: Model | null = null;
 
   for (const m of models) {
     if (!topIq || m.iq > topIq.iq) topIq = m;
@@ -347,10 +425,13 @@ export function computeInsights(models: Model[]): Insights {
         fastestSmart = m;
       }
     }
-    if (isNum(m.ttft) && m.ttft > 0) {
-      if (!snappiest || m.ttft < (snappiest.ttft ?? Infinity)) snappiest = m;
-      if (m.ttft <= 2 && (!smartestFastTtft || m.iq > smartestFastTtft.iq)) {
-        smartestFastTtft = m;
+    const rt = responseTime(m, 500);
+    if (rt !== null) {
+      if (!fastestResponse500 || rt < (responseTime(fastestResponse500, 500) ?? Infinity)) {
+        fastestResponse500 = m;
+      }
+      if (rt <= 10 && (!smartestFastResponse || m.iq > smartestFastResponse.iq)) {
+        smartestFastResponse = m;
       }
     }
   }
@@ -367,17 +448,14 @@ export function computeInsights(models: Model[]): Insights {
   const speedFrontier = computeParetoFrontier(models, (m) => m.tps, (m) => m.iq, "max", "max");
   const speedKnee = computeParetoKnee(speedFrontier, speedPts, "max", "max", "linear", "linear");
 
-  const latencyPts = models
-    .filter((m) => isNum(m.ttft) && m.ttft! > 0 && isNum(m.tps))
-    .map((m) => ({ m, x: m.ttft!, y: m.tps! }));
-  const latencyFrontier = computeParetoFrontier(
-    models.filter((m) => isNum(m.ttft) && m.ttft! > 0),
-    (m) => m.ttft,
-    (m) => m.tps,
-    "min",
-    "max",
-  );
-  const latencyKnee = computeParetoKnee(latencyFrontier, latencyPts, "min", "max", "log", "linear");
+  const responsePts = models
+    .map((m) => ({ m, x: responseTime(m, 500), y: m.iq }))
+    .filter((p): p is PlotPoint => p.x !== null && p.x > 0);
+  const responseFrontier = computeParetoFrontier(models, (m) => responseTime(m, 500), (m) => m.iq, "min", "max");
+  const responseKnee = computeParetoKnee(responseFrontier, responsePts, "min", "max", "log", "linear");
+
+  const sota = computeSotaTimeline(models);
+  const latestSota = sota.length ? sota[sota.length - 1].m : null;
 
   return {
     topIq,
@@ -386,9 +464,10 @@ export function computeInsights(models: Model[]): Insights {
     fastestSmart,
     peakSpeed,
     speedKnee,
-    snappiest,
-    smartestFastTtft,
-    latencyKnee,
+    fastestResponse500,
+    smartestFastResponse,
+    responseKnee,
+    latestSota,
   };
 }
 

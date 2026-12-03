@@ -1,33 +1,49 @@
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import type { Model } from "../../shared/types";
 import { CreatorLogo } from "../components/CreatorLogo";
-import { NIL, money, num1 } from "../table/format";
+import { NIL, date, money, num1 } from "../table/format";
+import { splitName } from "../table/group";
 import type { PlotProps } from "./registry";
 import {
+  DOMAIN_COLS,
   buildAxisScale,
   computeCreatorStats,
+  computeDomainMatrix,
   computeInsights,
   computeParetoFrontier,
+  computeSotaTimeline,
   median,
+  releaseTimestamp,
+  responseTime,
   type Direction,
+  type DomainKey,
   type PlotPoint,
   type ScaleMode,
 } from "./stats";
 
-type ChartMode = "value" | "speed" | "latency" | "creators";
-type ScatterMode = Exclude<ChartMode, "creators">;
+type ChartMode = "value" | "response" | "domains" | "timeline" | "creators";
+type ScatterMode = "value" | "response" | "timeline";
+type ResponseMetric = 200 | 500 | 2000 | "tps";
 
 const MODES: { id: ChartMode; label: string; short: string }[] = [
   { id: "value", label: "Value Frontier", short: "Value" },
-  { id: "speed", label: "Speed vs Intel", short: "Speed" },
-  { id: "latency", label: "Latency vs Speed", short: "Latency" },
+  { id: "response", label: "Response Time", short: "Time" },
+  { id: "domains", label: "Domain Matrix", short: "Domains" },
+  { id: "timeline", label: "Timeline", short: "Timeline" },
   { id: "creators", label: "Creator Landscape", short: "Creators" },
+];
+
+const RESPONSE_METRICS: { id: ResponseMetric; label: string }[] = [
+  { id: 200, label: "200 tok" },
+  { id: 500, label: "500 tok" },
+  { id: 2000, label: "2k tok" },
+  { id: "tps", label: "TPS" },
 ];
 
 const DEFAULT_SCALE: Record<ScatterMode, ScaleMode> = {
   value: "log",
-  speed: "linear",
-  latency: "log",
+  response: "log",
+  timeline: "linear",
 };
 
 const fmtCostTick = (v: number): string => {
@@ -46,6 +62,13 @@ const fmtSecTick = (v: number): string => {
 
 const fmtIntTick = (v: number): string => `${Math.round(v)}`;
 
+const shortDateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const monthYearFmt = new Intl.DateTimeFormat("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+const fmtDateTick = (spanDays: number) => (v: number): string => {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? "" : spanDays <= 140 ? shortDateFmt.format(d) : monthYearFmt.format(d);
+};
+
 const shortName = (name: string, max = 24): string =>
   name.length <= max ? name : `${name.slice(0, max - 1)}…`;
 
@@ -56,6 +79,7 @@ interface ScatterSpec {
   yDir: Direction;
   includeZeroX: boolean;
   allowZeroX: boolean;
+  allowLogX: boolean;
   getX: (m: Model) => number | null;
   getY: (m: Model) => number | null;
   fmtX: (v: number) => string;
@@ -63,47 +87,70 @@ interface ScatterSpec {
   fixedYMin?: number;
 }
 
-const SCATTER_SPECS: Record<ScatterMode, ScatterSpec> = {
-  value: {
-    xLabel: "COST / TASK (USD)",
-    yLabel: "INTEL (v5)",
-    xDir: "min",
-    yDir: "max",
-    includeZeroX: true,
-    allowZeroX: true,
-    getX: (m) => m.costPerTask,
-    getY: (m) => m.iq,
-    fmtX: fmtCostTick,
-    fmtY: fmtIntTick,
-    fixedYMin: 0,
-  },
-  speed: {
-    xLabel: "OUTPUT TOKENS / SEC",
+function buildScatterSpec(mode: ScatterMode, responseMetric: ResponseMetric, spanDays: number): ScatterSpec {
+  if (mode === "value") {
+    return {
+      xLabel: "COST / TASK (USD)",
+      yLabel: "INTEL (v5)",
+      xDir: "min",
+      yDir: "max",
+      includeZeroX: true,
+      allowZeroX: true,
+      allowLogX: true,
+      getX: (m) => m.costPerTask,
+      getY: (m) => m.iq,
+      fmtX: fmtCostTick,
+      fmtY: fmtIntTick,
+      fixedYMin: 0,
+    };
+  }
+  if (mode === "response") {
+    if (responseMetric === "tps") {
+      return {
+        xLabel: "OUTPUT TOKENS / SEC",
+        yLabel: "INTEL (v5)",
+        xDir: "max",
+        yDir: "max",
+        includeZeroX: false,
+        allowZeroX: false,
+        allowLogX: true,
+        getX: (m) => m.tps,
+        getY: (m) => m.iq,
+        fmtX: fmtIntTick,
+        fmtY: fmtIntTick,
+        fixedYMin: 0,
+      };
+    }
+    return {
+      xLabel: `RESPONSE TIME (${responseMetric} TOK)`,
+      yLabel: "INTEL (v5)",
+      xDir: "min",
+      yDir: "max",
+      includeZeroX: false,
+      allowZeroX: false,
+      allowLogX: true,
+      getX: (m) => responseTime(m, responseMetric),
+      getY: (m) => m.iq,
+      fmtX: fmtSecTick,
+      fmtY: fmtIntTick,
+      fixedYMin: 0,
+    };
+  }
+  return {
+    xLabel: "RELEASE DATE",
     yLabel: "INTEL (v5)",
     xDir: "max",
     yDir: "max",
     includeZeroX: false,
     allowZeroX: false,
-    getX: (m) => m.tps,
+    allowLogX: false,
+    getX: releaseTimestamp,
     getY: (m) => m.iq,
-    fmtX: fmtIntTick,
+    fmtX: fmtDateTick(spanDays),
     fmtY: fmtIntTick,
     fixedYMin: 0,
-  },
-  latency: {
-    xLabel: "TTFT (SECONDS)",
-    yLabel: "OUTPUT TOKENS / SEC",
-    xDir: "min",
-    yDir: "max",
-    includeZeroX: false,
-    allowZeroX: false,
-    getX: (m) => (m.ttft !== null && m.ttft > 0 ? m.ttft : null),
-    getY: (m) => m.tps,
-    fmtX: fmtSecTick,
-    fmtY: fmtIntTick,
-    fixedYMin: 0,
-  },
-};
+  };
+}
 
 export function FrontierPlot({
   models,
@@ -120,6 +167,9 @@ export function FrontierPlot({
   );
   const [mode, setMode] = useState<ChartMode>("value");
   const [scales, setScales] = useState<Record<ScatterMode, ScaleMode>>(DEFAULT_SCALE);
+  const [responseMetric, setResponseMetric] = useState<ResponseMetric>(500);
+  const [domainSort, setDomainSort] = useState<DomainKey>("iq");
+  const [domainLimit, setDomainLimit] = useState<15 | 30>(15);
   const [frontierOnly, setFrontierOnly] = useState(false);
   const [showAllCreators, setShowAllCreators] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -160,12 +210,27 @@ export function FrontierPlot({
   const isCompact = boxWidth < 540;
   const w = Math.max(300, boxWidth);
 
-  const scatterMode: ScatterMode | null = mode === "creators" ? null : mode;
-  const scaleMode: ScaleMode = scatterMode ? scales[scatterMode] : "linear";
+  const scatterMode: ScatterMode | null =
+    mode === "value" || mode === "response" || mode === "timeline" ? mode : null;
+  const scaleMode: ScaleMode =
+    scatterMode === "response" && responseMetric === "tps"
+      ? scales.response === "log"
+        ? "log"
+        : "linear"
+      : scatterMode
+        ? scales[scatterMode]
+        : "linear";
+
+  const domainData = useMemo(
+    () => (mode === "domains" ? computeDomainMatrix(models, domainSort, domainLimit) : null),
+    [mode, models, domainSort, domainLimit],
+  );
 
   const scatterData = useMemo(() => {
     if (!scatterMode) return null;
-    const spec = SCATTER_SPECS[scatterMode];
+    const dates = scatterMode === "timeline" ? models.map(releaseTimestamp).filter((v): v is number => v !== null) : [];
+    const spanDays = dates.length >= 2 ? (Math.max(...dates) - Math.min(...dates)) / 86_400_000 : 365;
+    const spec = buildScatterSpec(scatterMode, responseMetric, spanDays);
     const points: PlotPoint[] = [];
     let zeroCount = 0;
 
@@ -178,18 +243,21 @@ export function FrontierPlot({
       points.push({ m, x, y });
     }
 
-    const frontier = computeParetoFrontier(
-      points.map((p) => p.m),
-      spec.getX,
-      spec.getY,
-      spec.xDir,
-      spec.yDir,
-    );
+    const frontier =
+      scatterMode === "timeline"
+        ? computeSotaTimeline(points.map((p) => p.m))
+        : computeParetoFrontier(
+            points.map((p) => p.m),
+            spec.getX,
+            spec.getY,
+            spec.xDir,
+            spec.yDir,
+          );
     const frontierIds = new Set(frontier.map((p) => p.m.id));
     const missingCount = models.length - points.length;
 
     return { spec, points, frontier, frontierIds, zeroCount, missingCount };
-  }, [models, scatterMode]);
+  }, [models, scatterMode, responseMetric]);
 
   // Insight chips per mode
   const chips = useMemo(() => {
@@ -205,21 +273,31 @@ export function FrontierPlot({
       push("Sweet spot", insights.valueKnee);
       push("Best IQ/$", insights.bestValue);
       push("Peak IQ", insights.topIq);
-    } else if (mode === "speed") {
-      push("Sweet spot", insights.speedKnee);
-      push("Fastest smart", insights.fastestSmart);
-      push("Peak speed", insights.peakSpeed);
-    } else if (mode === "latency") {
-      push("Snappy + fast", insights.latencyKnee);
-      push("Lowest TTFT", insights.snappiest);
-      push("Smart <2s", insights.smartestFastTtft);
+    } else if (mode === "response") {
+      if (responseMetric === "tps") {
+        push("Sweet spot", insights.speedKnee);
+        push("Fastest smart", insights.fastestSmart);
+        push("Peak speed", insights.peakSpeed);
+      } else {
+        push("Sweet spot", insights.responseKnee);
+        push("Smart ≤10s", insights.smartestFastResponse);
+        push("Fastest 500t", insights.fastestResponse500);
+      }
+    } else if (mode === "domains" && domainData) {
+      push("Peak IQ", domainData.bestByDomain.iq);
+      push("Top Eng", domainData.bestByDomain.engineering);
+      push("Top Finance", domainData.bestByDomain.finance);
+    } else if (mode === "timeline") {
+      push("Latest SOTA", insights.latestSota);
+      push("Peak IQ", insights.topIq);
+      push("Best IQ/$", insights.bestValue);
     } else {
       push("Peak creator", creatorData.insights.topCreator?.peakModel ?? null);
       push("Best value", creatorData.insights.bestValueCreator?.peakModel ?? null);
       push("Widest lineup", creatorData.insights.widestRangeCreator?.peakModel ?? null);
     }
     return out;
-  }, [mode, insights, creatorData]);
+  }, [mode, responseMetric, insights, creatorData, domainData]);
 
   const toggleScale = () => {
     if (!scatterMode) return;
@@ -244,8 +322,8 @@ export function FrontierPlot({
     if (!scatterData || !scatterMode) return null;
     const { spec, points, frontier, frontierIds } = scatterData;
     const h = isCompact
-      ? Math.max(310, Math.min(400, Math.round(viewportH * 0.45)))
-      : Math.max(460, Math.min(640, Math.round(viewportH - 355)));
+      ? Math.max(360, Math.min(460, Math.round(viewportH * 0.52)))
+      : Math.max(520, Math.min(720, Math.round(viewportH - 290)));
     const pad = {
       top: 22,
       right: isCompact ? 14 : 24,
@@ -303,30 +381,44 @@ export function FrontierPlot({
         zone = { x: zx0, y: zy0, width: zx1 - zx0, height: zy1 - zy0, label: "SWEET SPOT" };
         refX = zx1;
         refY = zy1;
-      } else if (scatterMode === "speed") {
+      } else if (scatterMode === "response") {
         const iqCut = ys.some((y) => y >= 45) ? 45 : medY;
-        const zx0 = xScale.map(medX);
-        const zx1 = xScale.range[1];
-        const zy0 = pad.top;
-        const zy1 = yScale.map(iqCut);
-        if (zx1 > zx0 + 16 && zy1 > zy0 + 16) {
+        if (responseMetric === "tps") {
+          const zx0 = xScale.map(medX);
+          const zx1 = xScale.range[1];
+          const zy0 = pad.top;
+          const zy1 = yScale.map(iqCut);
+          if (zx1 > zx0 + 16 && zy1 > zy0 + 16) {
+            zone = { x: zx0, y: zy0, width: zx1 - zx0, height: zy1 - zy0, label: "FAST & SMART" };
+          }
+          refX = zx0;
+          refY = zy1;
+          altLabel = { x: pad.left + 8, y: pad.top + 14, text: "DEEP REASONERS" };
+        } else {
+          const timeCut = xScale.domain[0] < 10 && xScale.domain[1] > 10 ? 10 : medX;
+          const zx0 = xScale.range[0];
+          const zx1 = Math.max(zx0 + 24, Math.min(xScale.range[1], xScale.map(timeCut)));
+          const zy0 = pad.top;
+          const zy1 = Math.max(zy0 + 18, yScale.map(iqCut));
           zone = { x: zx0, y: zy0, width: zx1 - zx0, height: zy1 - zy0, label: "FAST & SMART" };
+          refX = zx1;
+          refY = zy1;
+          altLabel = { x: w - pad.right - 8, y: pad.top + 14, text: "DEEP THINKING" };
         }
-        refX = zx0;
-        refY = zy1;
-        altLabel = { x: pad.left + 8, y: pad.top + 14, text: "DEEP REASONERS" };
-      } else if (scatterMode === "latency") {
-        const ttftCut = xScale.domain[0] < 2 && xScale.domain[1] > 2 ? 2 : medX;
-        const zx0 = xScale.range[0];
-        const zx1 = Math.max(zx0 + 24, xScale.map(ttftCut));
-        const zy0 = pad.top;
-        const zy1 = yScale.map(medY);
-        if (zy1 > zy0 + 16) {
-          zone = { x: zx0, y: zy0, width: zx1 - zx0, height: zy1 - zy0, label: "SNAPPY & FAST" };
-        }
-        refX = zx1;
-        refY = zy1;
-        altLabel = { x: w - pad.right - 8, y: h - pad.bottom - 10, text: "SLOW THINKING" };
+      }
+    }
+
+    // Effort-sibling path for the inspected model on Value Frontier
+    let siblingPath: { pts: { x: number; y: number; m: Model }[]; line: string } | null = null;
+    const activeInspect = hoveredModel ?? pinnedModel;
+    if (scatterMode === "value" && activeInspect) {
+      const { base } = splitName(activeInspect.name);
+      const sibs = visiblePoints
+        .filter((p) => p.m.creator === activeInspect.creator && splitName(p.m.name).base === base)
+        .sort((a, b) => a.x - b.x || a.y - b.y);
+      if (sibs.length >= 2) {
+        const pts = sibs.map((s) => ({ x: xScale.map(s.x), y: yScale.map(s.y), m: s.m }));
+        siblingPath = { pts, line: pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") };
       }
     }
 
@@ -347,8 +439,8 @@ export function FrontierPlot({
       return true;
     });
 
-    return { h, pad, xScale, yScale, xTicksVisible, ranked, zone, refX, refY, altLabel, polylinePoints };
-  }, [scatterData, scatterMode, isCompact, w, viewportH, scaleMode, frontierOnly, selectedId, compareSet, hoveredId, pinnedId]);
+    return { h, pad, xScale, yScale, xTicksVisible, ranked, zone, refX, refY, altLabel, polylinePoints, siblingPath };
+  }, [scatterData, scatterMode, responseMetric, isCompact, w, viewportH, scaleMode, frontierOnly, selectedId, compareSet, hoveredId, pinnedId, hoveredModel, pinnedModel]);
 
   // --- Geometry for Creator Landscape ---
   const creatorRender = useMemo(() => {
@@ -356,7 +448,7 @@ export function FrontierPlot({
     const allStats = creatorData.stats;
     const limit = showAllCreators ? allStats.length : Math.min(14, allStats.length);
     const rows = allStats.slice(0, limit);
-    const rowH = isCompact ? 28 : 29;
+    const rowH = isCompact ? 30 : 34;
     const pad = {
       top: 22,
       right: isCompact ? 42 : 102,
@@ -391,9 +483,11 @@ export function FrontierPlot({
       const valText =
         scatterMode === "value"
           ? `IQ ${num1(target.iq)} · ${money(target.costPerTask)}`
-          : scatterMode === "speed"
-            ? `IQ ${num1(target.iq)} · ${num1(target.tps)} t/s`
-            : `${fmtSecTick(target.ttft!)} · ${num1(target.tps)} t/s`;
+          : scatterMode === "response"
+            ? responseMetric === "tps"
+              ? `IQ ${num1(target.iq)} · ${num1(target.tps)} t/s`
+              : `IQ ${num1(target.iq)} · ${fmtSecTick(x)}`
+            : `IQ ${num1(target.iq)} · ${date(target.released)}`;
       return {
         m: target,
         cx,
@@ -428,21 +522,24 @@ export function FrontierPlot({
     }
 
     return null;
-  }, [hoveredModel, pinnedModel, scatterRender, scatterData, scatterMode, creatorRender, w]);
+  }, [hoveredModel, pinnedModel, scatterRender, scatterData, scatterMode, responseMetric, creatorRender, w]);
 
   const titleId = `${uid}-title`;
   const descId = `${uid}-desc`;
 
   const statusNote = useMemo(() => {
+    if (mode === "domains" && domainData) {
+      return `top ${domainData.rows.length} of ${domainData.total} · sorted by ${DOMAIN_COLS.find((c) => c.key === domainSort)?.label}`;
+    }
     if (!scatterData) {
       return `${creatorData.stats.length} creators · ${models.length} models`;
     }
     const { points, frontier, zeroCount, missingCount } = scatterData;
-    const parts = [`${points.length}/${models.length} plotted`, `${frontier.length} frontier`];
+    const parts = [`${points.length}/${models.length} plotted`, `${frontier.length} ${scatterMode === "timeline" ? "SOTA" : "frontier"}`];
     if (zeroCount > 0 && scatterMode === "value") parts.push(`${zeroCount} at $0`);
     if (missingCount > 0) parts.push(`${missingCount} unmeasured`);
     return parts.join(" · ");
-  }, [scatterData, scatterMode, creatorData.stats.length, models.length]);
+  }, [mode, domainData, domainSort, scatterData, scatterMode, creatorData.stats.length, models.length]);
 
   const isParetoActive =
     inspected && scatterData ? scatterData.frontierIds.has(inspected.id) : false;
@@ -467,6 +564,18 @@ export function FrontierPlot({
         </div>
 
         <div class="plot-controls">
+          {mode === "response" &&
+            RESPONSE_METRICS.map((rm) => (
+              <button
+                key={String(rm.id)}
+                type="button"
+                class="plot-ctrl mono"
+                aria-pressed={responseMetric === rm.id}
+                onClick={() => setResponseMetric(rm.id)}
+              >
+                {rm.label}
+              </button>
+            ))}
           {scatterMode && (
             <>
               <button
@@ -474,20 +583,32 @@ export function FrontierPlot({
                 class="plot-ctrl"
                 aria-pressed={frontierOnly}
                 onClick={() => setFrontierOnly((v) => !v)}
-                title="Show only Pareto-optimal models"
+                title={scatterMode === "timeline" ? "Show only SOTA timeline models" : "Show only Pareto-optimal models"}
               >
-                Frontier only
+                {scatterMode === "timeline" ? "SOTA only" : "Frontier only"}
               </button>
-              <button
-                type="button"
-                class="plot-ctrl mono"
-                aria-pressed={scaleMode === "log"}
-                onClick={toggleScale}
-                title="Toggle logarithmic or linear X axis"
-              >
-                {scaleMode === "log" ? "Log X" : "Linear X"}
-              </button>
+              {scatterData?.spec.allowLogX && (
+                <button
+                  type="button"
+                  class="plot-ctrl mono"
+                  aria-pressed={scaleMode === "log"}
+                  onClick={toggleScale}
+                  title="Toggle logarithmic or linear X axis"
+                >
+                  {scaleMode === "log" ? "Log X" : "Linear X"}
+                </button>
+              )}
             </>
+          )}
+          {mode === "domains" && models.length > 15 && (
+            <button
+              type="button"
+              class="plot-ctrl mono"
+              aria-pressed={domainLimit === 30}
+              onClick={() => setDomainLimit((v) => (v === 15 ? 30 : 15))}
+            >
+              {domainLimit === 30 ? "Top 15" : "Top 30"}
+            </button>
           )}
           {mode === "creators" && creatorRender && creatorRender.allCount > 14 && (
             <button
@@ -502,8 +623,9 @@ export function FrontierPlot({
         </div>
       </div>
 
-      {/* Insight chips + plotted count */}
-      <div class="plot-insights">
+      {/* Chart box: Insight chips + SVG Canvas + Inspector */}
+      <div class="plot-box">
+        <div class="plot-insights">
         <div class="plot-chips">
           {chips.map((c) => {
             const active = inspected?.id === c.model.id;
@@ -566,7 +688,7 @@ export function FrontierPlot({
               <text
                 x={scatterRender.altLabel.x}
                 y={scatterRender.altLabel.y}
-                text-anchor={scatterMode === "latency" ? "end" : "start"}
+                text-anchor={scatterMode === "response" && responseMetric !== "tps" ? "end" : "start"}
                 class="plot-zone-lbl mono"
               >
                 {scatterRender.altLabel.text}
@@ -691,6 +813,16 @@ export function FrontierPlot({
               <polyline points={scatterRender.polylinePoints} class="plot-frontier" />
             )}
 
+            {/* Effort-sibling path for hovered/pinned family */}
+            {scatterRender.siblingPath && (
+              <g class="plot-siblings" pointer-events="none">
+                <polyline points={scatterRender.siblingPath.line} class="plot-sibling-line" />
+                {scatterRender.siblingPath.pts.map((pt) => (
+                  <circle key={`sib-${pt.m.id}`} cx={pt.x} cy={pt.y} r={8.5} class="plot-sibling-ring" />
+                ))}
+              </g>
+            )}
+
             {/* Scatter Dots */}
             <g class="plot-dots">
               {scatterRender.ranked.map(({ m, x, y }) => {
@@ -754,6 +886,73 @@ export function FrontierPlot({
               />
             )}
           </svg>
+        )}
+
+        {/* Domain Matrix View */}
+        {mode === "domains" && domainData && (
+          <div class="dm-wrap" role="region" aria-label="Domain capability matrix" tabIndex={0}>
+            <table class="dm-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="dm-model-col">Model</th>
+                  <th scope="col" class="dm-num">Cost</th>
+                  {DOMAIN_COLS.map((col) => {
+                    const sorted = domainSort === col.key;
+                    return (
+                      <th key={col.key} scope="col" class="dm-num" aria-sort={sorted ? "descending" : undefined}>
+                        <button
+                          type="button"
+                          class={`dm-sort${sorted ? " is-sorted" : ""}`}
+                          onClick={() => setDomainSort(col.key)}
+                        >
+                          {isCompact ? col.short : col.label}
+                        </button>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {domainData.rows.map((m) => {
+                  const isActive = inspected?.id === m.id;
+                  const isSelected = selectedId === m.id;
+                  return (
+                    <tr
+                      key={m.id}
+                      class={`dm-row${isActive ? " is-active" : ""}${isSelected ? " is-selected" : ""}`}
+                      onMouseEnter={() => setHoveredId(m.id)}
+                      onMouseLeave={() => setHoveredId((prev) => (prev === m.id ? null : prev))}
+                      onClick={() => handleDotActivate(m)}
+                    >
+                      <td class="dm-model">
+                        <span class="dm-bar" style={{ background: m.color }} aria-hidden="true" />
+                        <span class="dm-logo">
+                          <CreatorLogo name={m.creator} />
+                        </span>
+                        <span class="dm-name">{shortName(m.name, isCompact ? 22 : 34)}</span>
+                      </td>
+                      <td class={`dm-num mono${m.costPerTask === null ? " nil" : ""}`}>{money(m.costPerTask)}</td>
+                      {DOMAIN_COLS.map((col) => {
+                        const v = m[col.key];
+                        const max = domainData.maxByDomain[col.key] || 100;
+                        const pct = v === null ? 0 : Math.max(0, Math.min(100, (v / max) * 100));
+                        const alpha = v === null ? 0 : Math.round(4 + (pct / 100) * 24);
+                        return (
+                          <td
+                            key={col.key}
+                            class={`dm-num dm-cell mono${v === null ? " nil" : ""}${domainSort === col.key ? " is-col" : ""}`}
+                            style={v !== null ? { background: `color-mix(in srgb, ${m.color} ${alpha}%, transparent)` } : undefined}
+                          >
+                            {num1(v)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {/* Creator Landscape Dumbbell View */}
@@ -1016,6 +1215,7 @@ export function FrontierPlot({
             Hover, focus, or tap any point to inspect metrics{onSelect || onToggleCompare ? " and select or compare" : ""}.
           </p>
         )}
+      </div>
       </div>
     </div>
   );

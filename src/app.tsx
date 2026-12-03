@@ -16,6 +16,7 @@ import { useModels } from "./data/use-models";
 import type { PlotProps } from "./plots/registry";
 import { byKey, columns, type Group } from "./table/columns";
 import { filterModels } from "./table/filter";
+import { dateTime } from "./table/format";
 import { sortModels, type Dir } from "./table/sort";
 import { Table } from "./table/Table";
 
@@ -193,7 +194,7 @@ export function App() {
       </main>
       <Footer
         indexVersion={data.status === "ready" ? data.indexVersion : ""}
-        updated={data.status === "ready" ? data.fetchedAt.slice(0, 10) : ""}
+        updated={data.status === "ready" ? dateTime(data.fetchedAt) : ""}
         left={data.status === "ready" ? refreshesLeft(data.quota) : null}
         busy={busy}
         onRefresh={async () => {
